@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri&display=swap" rel="stylesheet">
+  <meta charset="utf-8" />
+  <title>Analysis of Sahifa Sajjadia</title>
+  <style>
+    body {
+      font-family: "Segoe UI", "Noto Naskh Arabic", serif;
+      margin: 20px;
+      display: flex;
+      flex-direction: row;
+      gap: 20px;
+      direction: ltr;
+    }
+
+    #main {
+      flex: 3;
+    }
+
+    #side {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    select {
+      padding: 6px 8px;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    #output {
+        direction: rtl;
+        text-align: center;
+        font-size: 28px;
+        line-height: 2.3;
+        font-size: 38px;
+        font-family: 'Amiri', 'Scheherazade New', serif;
+        margin: 0 auto;
+        background: none;
+        border: none;
+        padding: 12px;
+        border-radius: 8px;
+        min-height: 140px;
+        max-height: 75vh;
+        overflow: auto;
+    }
+
+    .line {
+      margin-bottom: 8px;
+    }
+
+    .word {
+      cursor: pointer;
+      display: inline-block;
+      padding: 2px 5px;
+      margin: 0 3px;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+
+    .word:hover {
+      background: #eee;
+    }
+
+    #wordInfo {
+      width: 100%;
+      background: #f7fffb;
+      border: 1px solid #cce;
+      border-radius: 6px;
+      padding: 10px;
+      display: none;
+      text-align: left;
+      overflow-wrap: break-word;
+      font-family: 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif;;
+      font-size: 38px;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid #ccc;
+      margin: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="main">
+    <h2>Analysis of Sahifa Sajjadia</h2>
+    <label>Select dua:</label>
+    <select id="corpusSelect"><option value="">-- Select --</option></select>
+
+    <div id="output"></div>
+  </div>
+
+  <div id="side">
+    <h3 style="margin-top:0;">Word Details</h3>
+    <div id="wordInfo"></div>
+  </div>
+
+  <script>
+    const CORPUS_URL = "./database.json";
+
+    const select = document.getElementById("corpusSelect");
+    const output = document.getElementById("output");
+    const wordInfo = document.getElementById("wordInfo");
+
+    let corpora = {};
+
+    // Load corpus data
+    fetch(CORPUS_URL, { cache: "no-store" })
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then(json => {
+        corpora = json;
+        populateDropdown(Object.keys(json));
+      })
+      .catch(err => {
+        output.textContent = "Could not load database.json.";
+        console.error(err);
+      });
+
+    // Populate dropdown
+    function populateDropdown(keys) {
+      keys.forEach(k => {
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = k;
+        select.appendChild(opt);
+      });
+    }
+
+    // Handle corpus selection
+    select.addEventListener("change", () => {
+      const corpusName = select.value;
+      output.innerHTML = "";
+      wordInfo.style.display = "none";
+      if (!corpusName) return;
+      renderCorpus(corpusName);
+    });
+
+    // Render corpus text
+    function renderCorpus(name) {
+      const corpus = corpora[name];
+      const lines = normalizeToArray(corpus, true);
+
+      lines.forEach((line, lineIndex) => {
+        const lineDiv = document.createElement("div");
+        lineDiv.className = "line";
+
+        // Create a small number label
+        const numSpan = document.createElement("span");
+        numSpan.className = "line-number";
+        numSpan.textContent = lineIndex + 1;
+
+        lineDiv.appendChild(numSpan);
+
+        const words = normalizeToArray(line, true);
+        words.forEach((w, wordIndex) => {
+          const span = document.createElement("span");
+          span.className = "word";
+          span.textContent = typeof w === "string" ? w : (w.form || w.surface || w.text || "[?]");
+          span.addEventListener("click", () => showWordInfo(w, name, lineIndex, wordIndex));
+          lineDiv.appendChild(span);
+        });
+
+        output.appendChild(lineDiv);
+      });
+    }
+
+    // Utility to convert object → sorted array
+    function normalizeToArray(obj, sortKeys = false) {
+      if (obj == null) return [];
+      if (Array.isArray(obj)) return obj;
+      if (typeof obj !== "object") return [obj];
+
+      const entries = Object.entries(obj);
+      if (sortKeys) {
+        entries.sort((a, b) => {
+          const aNum = parseInt(a[0].match(/\d+$/));
+          const bNum = parseInt(b[0].match(/\d+$/));
+          return (aNum || 0) - (bNum || 0);
+        });
+      }
+      return entries.map(e => e[1]);
+    }
+
+    // Display compact word info
+    function showWordInfo(wordObj, corpusName, lineIndex, wordIndex) {
+      wordInfo.style.display = "block";
+      if (!wordObj || typeof wordObj === "string") {
+        wordInfo.textContent = wordObj || "";
+        return;
+      }
+
+      let html = `<strong>Corpus:</strong> ${corpusName}<br>
+                  <strong>Line:</strong> ${lineIndex + 1}, 
+                  <strong>Word:</strong> ${wordIndex + 1}<hr>`;
+
+      // Morphological tokens (inline)
+      if (wordObj.morphological_tokens && Array.isArray(wordObj.morphological_tokens)) {
+        const morph = wordObj.morphological_tokens.join(" ");
+        html += `<strong>Morphological tokens:</strong> ${morph}<hr>`;
+      }
+
+      // Analyses: only lex and gloss
+      if (wordObj.analyses) {
+        const analyses = Array.isArray(wordObj.analyses)
+          ? wordObj.analyses
+          : [wordObj.analyses];
+        // html += `<strong>Analyses:</strong><br>`;
+        analyses.forEach((a, i) => {
+          const lex = a.lex || "-";
+          const gloss = a.gloss || "-";
+          const pos = a.pos || "-";
+          html += `<div style="">
+                     <strong>lex:</strong> ${lex}<br>
+                     <strong>gloss:</strong> ${gloss}<br>
+                     <strong>POS:</strong> ${pos}
+                   </div>`;
+        });
+      }
+
+      wordInfo.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
